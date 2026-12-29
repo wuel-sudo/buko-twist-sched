@@ -88,7 +88,7 @@
     <div class="card">
       <div class="calendar-head">
         <div><h2 id="monthTitle">November 2026</h2><div class="smalltext">Only edit assignments here. Individual staff duty calendars show the result and are view-only.</div></div>
-        <div class="row"><button id="prevMonth" aria-label="Previous month">←</button><button id="thisMonth" class="soft">Nov 2026</button><button id="nextMonth" aria-label="Next month">→</button></div>
+        <div class="row"><button id="prevMonth" aria-label="Previous month">←</button><button id="thisMonth" class="soft">This month</button><button id="nextMonth" aria-label="Next month">→</button></div>
       </div>
       <div class="row" style="margin-bottom:10px"><div class="field" style="max-width:220px;flex:1"><label>Filter by branch</label><select id="branchFilter"></select></div><div class="field" style="max-width:220px;flex:1"><label>Filter by staff</label><select id="staffFilter"></select></div></div>
       <div class="schedule-tools">
@@ -236,7 +236,31 @@ const SUPABASE_PUBLISHABLE_KEY="sb_publishable_aaSGpn2mw_PfgHO6_YUZjQ_szVRrVvW";
 const supabaseClient=window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY) : null;
 let currentUser=null,isAdmin=false,dbReady=false,branchIds={};
 const $=id=>document.getElementById(id);
-let viewYear=2026,viewMonth=10,selectedDate="2026-11-01";
+const LAST_VIEWED_MONTH_KEY="bukoPlanner_lastViewedMonth";
+function getSavedPlannerMonth(){
+ try{
+  const saved=localStorage.getItem(LAST_VIEWED_MONTH_KEY);
+  if(saved&&/^\d{4}-\d{2}$/.test(saved)){
+   const [year,month]=saved.split("-").map(Number);
+   if(year>=2000&&month>=1&&month<=12)return {year,month:month-1};
+  }
+ }catch(e){console.warn("Could not read saved planner month",e)}
+ return {year:2026,month:10};
+}
+const initialPlannerMonth=getSavedPlannerMonth();
+let viewYear=initialPlannerMonth.year,viewMonth=initialPlannerMonth.month,selectedDate="2026-11-01";
+function saveLastViewedPlannerMonth(){
+ const value=`${viewYear}-${String(viewMonth+1).padStart(2,"0")}`;
+ try{localStorage.setItem(LAST_VIEWED_MONTH_KEY,value)}catch(e){console.warn("Could not save planner month",e)}
+}
+function setPlannerMonth(value){
+ if(!value||!/^\d{4}-\d{2}$/.test(value))return;
+ const [year,month]=value.split("-").map(Number);
+ if(year<2000||month<1||month>12)return;
+ viewYear=year;viewMonth=month-1;
+ saveLastViewedPlannerMonth();
+ renderAll();
+}
 let state={staff:[],duties:[],availability:{},attendance:{},branchTimeIns:{},scheduleChanges:[]};
 function load(){try{const raw=localStorage.getItem(STORE_KEY);if(raw){const parsed=JSON.parse(raw);state={...state,...parsed};}}catch(e){console.warn("Could not load local backup",e)}}
 function save(options={}){try{localStorage.setItem(STORE_KEY,JSON.stringify(state))}catch(e){} if(options.render!==false)renderAll()}
@@ -719,13 +743,19 @@ function setupScheduleSwapForm(){
 $("swapNotes").addEventListener("input",()=>{
  if(activeSwapRecordId)autoSaveScheduleSwap();
 });
-function renderAll(){fillSelectors();setOptions($("attendanceBranch"),BRANCHES.map(b=>({value:b,label:b})));setupScheduleSwapForm();renderScheduleSwapHistory();if(!$("attendanceDate").value)$("attendanceDate").value=new Date().toISOString().slice(0,10);if($("attendanceMonth"))$("attendanceMonth").value=$("attendanceDate").value.slice(0,7);renderBranchTimeSettings();renderStaff();renderDashboard();if(typeof updateAdminTallyVisibility==="function")updateAdminTallyVisibility();$("monthTitle").textContent=monthName(viewYear,viewMonth);renderCalendar($("fullCalendar"),viewYear,viewMonth,true);renderWeeklyDutyCounts();renderAvailability();renderStaffCalendar();renderAttendance();if($("relieverResults"))findRelievers(false)}
+function renderAll(){
+ const monthValue=`${viewYear}-${String(viewMonth+1).padStart(2,"0")}`;
+ $("tableMonth").value=monthValue;
+ if($("dashboardMonth"))$("dashboardMonth").value=monthValue;
+ saveLastViewedPlannerMonth();
+ fillSelectors();setOptions($("attendanceBranch"),BRANCHES.map(b=>({value:b,label:b})));setupScheduleSwapForm();renderScheduleSwapHistory();if(!$("attendanceDate").value)$("attendanceDate").value=new Date().toISOString().slice(0,10);if($("attendanceMonth"))$("attendanceMonth").value=$("attendanceDate").value.slice(0,7);renderBranchTimeSettings();renderStaff();renderDashboard();if(typeof updateAdminTallyVisibility==="function")updateAdminTallyVisibility();$("monthTitle").textContent=monthName(viewYear,viewMonth);renderCalendar($("fullCalendar"),viewYear,viewMonth,true);renderWeeklyDutyCounts();renderAvailability();renderStaffCalendar();renderAttendance();if($("relieverResults"))findRelievers(false)
+}
 $("prevMonth").addEventListener("click",()=>{viewMonth--;if(viewMonth<0){viewMonth=11;viewYear--}renderAll()});
 $("nextMonth").addEventListener("click",()=>{viewMonth++;if(viewMonth>11){viewMonth=0;viewYear++}renderAll()});
-$("thisMonth").addEventListener("click",()=>{viewYear=2026;viewMonth=10;renderAll()});
+$("thisMonth").addEventListener("click",()=>{const now=new Date();viewYear=now.getFullYear();viewMonth=now.getMonth();renderAll()});
 $("branchFilter").addEventListener("change",()=>renderCalendar($("fullCalendar"),viewYear,viewMonth,true));$("staffFilter").addEventListener("change",()=>renderCalendar($("fullCalendar"),viewYear,viewMonth,true));
-$("tableMonth").addEventListener("change",()=>{const v=$("tableMonth").value;if(!v)return;viewYear=Number(v.slice(0,4));viewMonth=Number(v.slice(5,7))-1;if($("dashboardMonth"))$("dashboardMonth").value=v;renderAll()});
-$("dashboardMonth").addEventListener("change",()=>{renderDashboard()});
+$("tableMonth").addEventListener("change",()=>setPlannerMonth($("tableMonth").value));
+$("dashboardMonth").addEventListener("change",()=>setPlannerMonth($("dashboardMonth").value));
 
 $("attendanceDate").addEventListener("change",()=>{$("attendanceMonth").value=$("attendanceDate").value.slice(0,7);renderAttendance()});
 $("attendanceMonth").addEventListener("change",()=>{const month=$("attendanceMonth").value;if(month){$("attendanceDate").value=month+"-01";renderAttendance()}});
