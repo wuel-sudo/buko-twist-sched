@@ -111,7 +111,7 @@
     <div class="card" style="margin-bottom:14px">
       <div class="calendar-head">
         <div><h2 id="dashboardMonthTitle">November 2026</h2><div class="smalltext">Monthly staff duty tally and estimated earnings</div></div>
-        <div class="row"><label for="dashboardMonth" class="smalltext">Select month</label><input type="month" id="dashboardMonth" value="2026-11" style="max-width:165px"><button class="primary" onclick="goTab('schedule')">Manage duty schedule →</button></div>
+        <div class="row"><label for="dashboardMonth" class="smalltext">Select month</label><input type="month" id="dashboardMonth" value="2026-11" style="max-width:165px"><button class="soft" type="button" onclick="downloadBothDashboardCharts()">⬇ Download complete dashboard</button><button class="primary" onclick="goTab('schedule')">Manage duty schedule →</button></div>
       </div>
     </div>
     <div class="grid">
@@ -271,6 +271,8 @@ const supabaseClient=window.supabase?.createClient ? window.supabase.createClien
 let currentUser=null,isAdmin=false,dbReady=false,branchIds={};
 const $=id=>document.getElementById(id);
 const LAST_VIEWED_MONTH_KEY="bukoPlanner_lastViewedMonth";
+const AVAILABILITY_VIEW_MONTH_KEY="bukoPlanner_availabilityViewMonth";
+function getSavedAvailabilityViewMonth(){try{const v=localStorage.getItem(AVAILABILITY_VIEW_MONTH_KEY);if(v&&/^\d{4}-\d{2}$/.test(v)){const [y,m]=v.split("-").map(Number);if(y>=2000&&m>=1&&m<=12)return v}}catch(e){console.warn("Could not read saved availability month",e)}return "2026-11";}
 function getSavedPlannerMonth(){
  try{
   const saved=localStorage.getItem(LAST_VIEWED_MONTH_KEY);
@@ -446,7 +448,7 @@ function dashboardStaffSummary(month){
  state.duties.filter(d=>d.date&&d.date.startsWith(month)&&d.staffId).forEach(d=>{
   const row=byId.get(d.staffId);if(row){row.count++;row.pay+=Number((state.branchDailyRates||{})[d.branch]||0)}
  });
- return rows;
+ return rows.sort((a,b)=>b.pay-a.pay||b.count-a.count||a.name.localeCompare(b.name));
 }
 function renderDashboardStaffSummary(month){
  const target=$("dashboardStaffSummary");if(!target)return;
@@ -480,14 +482,28 @@ function downloadDashboardChart(canvasId,filename){
  canvas.toBlob(blob=>{if(blob)showDownloadReady(blob,`${filename}-${$('dashboardMonth').value||'month'}.png`);else alert('Could not create the chart image. Please try again.')},'image/png');
 }
 async function downloadBothDashboardCharts(){
- const month=$('dashboardMonth').value||'month';
- const canvases=[$('dutyChart'),$('earningsChart')].filter(Boolean);if(!canvases.length)return;
- const width=Math.max(...canvases.map(c=>c.width/Math.max(1,window.devicePixelRatio||1)));
- const dpr=2;const gap=24;const heights=canvases.map(c=>c.height/Math.max(1,window.devicePixelRatio||1));
- const out=document.createElement('canvas');out.width=Math.ceil(width*dpr);out.height=Math.ceil((heights.reduce((a,b)=>a+b,0)+gap*(canvases.length+1))*dpr);
- const ctx=out.getContext('2d');ctx.scale(dpr,dpr);ctx.fillStyle='#ffffff';ctx.fillRect(0,0,out.width/dpr,out.height/dpr);
- let y=gap;canvases.forEach(c=>{const h=c.height/Math.max(1,window.devicePixelRatio||1);ctx.drawImage(c,0,0,c.width,c.height,0,y,width,h);y+=h+gap});
- out.toBlob(blob=>{if(blob)showDownloadReady(blob,`buko-dashboard-graphs-${month}.png`);else alert('Could not create the dashboard image. Please try again.')},'image/png');
+ const month=$("dashboardMonth").value||"month";
+ const monthTitle=$("dashboardMonthTitle")?.textContent||month;
+ const rows=dashboardStaffSummary(month);
+ const charts=[$("dutyChart"),$("earningsChart")].filter(Boolean);
+ const dpr=2, width=Math.max(720,...charts.map(c=>c.width/Math.max(1,window.devicePixelRatio||1)));
+ const gap=28, headerH=76, tableHeaderH=38, rowH=34;
+ const chartHeights=charts.map(c=>c.height/Math.max(1,window.devicePixelRatio||1));
+ const tableH=tableHeaderH+Math.max(1,rows.length)*rowH+20;
+ const totalH=headerH+chartHeights.reduce((a,b)=>a+b,0)+gap*(charts.length+1)+tableH+gap;
+ const out=document.createElement("canvas");out.width=Math.ceil(width*dpr);out.height=Math.ceil(totalH*dpr);
+ const ctx=out.getContext("2d");ctx.scale(dpr,dpr);ctx.fillStyle="#ffffff";ctx.fillRect(0,0,width,totalH);
+ ctx.fillStyle="#25382b";ctx.font="700 22px system-ui";ctx.fillText("Buko Twist — Monthly Staff Summary",gap,34);
+ ctx.font="14px system-ui";ctx.fillStyle="#68796d";ctx.fillText(monthTitle,gap,57);
+ let y=headerH;
+ charts.forEach(c=>{const h=c.height/Math.max(1,window.devicePixelRatio||1);ctx.drawImage(c,0,0,c.width,c.height,gap,y,width-gap*2,h);y+=h+gap});
+ ctx.fillStyle="#25382b";ctx.font="700 16px system-ui";ctx.fillText("Staff summary — ranked by earnings, then duty count",gap,y);y+=14;
+ const xName=gap+8,xCount=width-gap-210,xPay=width-gap-8;
+ ctx.fillStyle="#edf5eb";ctx.fillRect(gap,y,width-gap*2,tableHeaderH);
+ ctx.fillStyle="#25382b";ctx.font="700 12px system-ui";ctx.textAlign="left";ctx.fillText("Staff member",xName,y+24);ctx.textAlign="right";ctx.fillText("Duties",xCount,y+24);ctx.fillText("Estimated earnings",xPay,y+24);y+=tableHeaderH;
+ rows.forEach((r,i)=>{if(i%2===1){ctx.fillStyle="#f7faf6";ctx.fillRect(gap,y,width-gap*2,rowH)}ctx.fillStyle="#334638";ctx.font="12px system-ui";ctx.textAlign="left";ctx.fillText(r.name,xName,y+22);ctx.textAlign="right";ctx.fillText(String(r.count),xCount,y+22);ctx.font="700 12px system-ui";ctx.fillText("₱"+Number(r.pay).toLocaleString("en-PH",{maximumFractionDigits:2}),xPay,y+22);y+=rowH});
+ ctx.textAlign="left";
+ out.toBlob(blob=>{if(blob)showDownloadReady(blob,`buko-dashboard-complete-${month}.png`);else alert("Could not create the dashboard image. Please try again.")},"image/png");
 }
 
 let activeDownloadUrl = null;
@@ -638,7 +654,7 @@ function renderAvailability(){
 }
 async function setAvailability(key,status){state.availability[key]=status;save();const [date,staffId]=key.split("|");await persistAvailability(date,staffId,status)}
 $("availDate").addEventListener("change",renderAvailability);$("availStaff").addEventListener("change",renderAvailability);
-$("availabilityMonth").addEventListener("change",()=>{const month=$("availabilityMonth").value;if(month){$("availDate").value=month+"-01";renderAvailabilityCalendar()}});
+$("availabilityMonth").addEventListener("change",()=>{const month=$("availabilityMonth").value;if(month){try{localStorage.setItem(AVAILABILITY_VIEW_MONTH_KEY,month)}catch(e){} $("availDate").value=month+"-01";renderAvailabilityCalendar()}});
 $("staffCalendarPerson").addEventListener("change",renderStaffCalendar);$("staffCalendarMonth").addEventListener("change",renderStaffCalendar);
 function timeToMinutes(value){if(!value||!/^\d{2}:\d{2}$/.test(value))return null;const [h,m]=value.split(':').map(Number);return h*60+m}
 function attendanceStatus(timeIn,expected,grace){if(!timeIn)return 'absent';const actual=timeToMinutes(timeIn),target=timeToMinutes(expected);if(actual===null||target===null)return 'present';return actual>target+Number(grace||0)?'late':'present'}
@@ -879,7 +895,8 @@ function renderAdminTally(){
  const summary={};
  state.staff.forEach(st=>summary[st.id]={count:0,pay:0});
  monthDuties.forEach(d=>{const row=summary[d.staffId];if(row){row.count++;row.pay+=Number((state.branchDailyRates||{})[d.branch]||0)}});
- list.innerHTML=state.staff.map(st=>{
+ const rankedStaff=[...state.staff].sort((a,b)=>{const ra=summary[a.id]||{count:0,pay:0},rb=summary[b.id]||{count:0,pay:0};return rb.pay-ra.pay||rb.count-ra.count||a.name.localeCompare(b.name)});
+ list.innerHTML=rankedStaff.map(st=>{
   const row=summary[st.id]||{count:0,pay:0};
   return `<div class="tally-person" style="grid-template-columns:minmax(0,1fr) 25px minmax(78px,auto)"><span class="tally-name">${escapeHtml(st.name)}</span><span class="tally-count" title="Assigned duties">${row.count}</span><strong style="text-align:right;white-space:nowrap">₱${row.pay.toLocaleString("en-PH",{maximumFractionDigits:2})}</strong></div>`;
  }).join("") || '<div class="empty">No staff listed.</div>';
@@ -959,6 +976,10 @@ $("exportBtn").addEventListener("click",()=>{const blob=new Blob([JSON.stringify
 $("importBtn").addEventListener("click",()=>$("importFile").click());
 $("importFile").addEventListener("change",async e=>{if(!isAdmin){alert("Admin login required to restore data.");e.target.value="";return}const f=e.target.files[0];if(!f)return;try{const parsed=JSON.parse(await f.text());if(!Array.isArray(parsed.staff)||!Array.isArray(parsed.duties))throw new Error("Invalid backup");if(!confirm("Restore this backup? It will replace the planner data currently saved in this browser."))return;state={staff:parsed.staff,duties:parsed.duties,availability:parsed.availability||{},attendance:parsed.attendance||{},branchTimeIns:parsed.branchTimeIns||{},scheduleChanges:parsed.scheduleChanges||[]};save();alert("Backup restored.")}catch(err){alert("Could not restore this file. Please select a valid planner backup.")}e.target.value=""});
 window.addEventListener("resize",()=>{if($("dashboard")?.classList.contains("active"))renderDashboardCharts($("dashboardMonth")?.value||"2026-11")});
+// Restore the last availability calendar month independently from the duty calendar month.
+const savedAvailabilityMonth=getSavedAvailabilityViewMonth();
+if($("availabilityMonth"))$("availabilityMonth").value=savedAvailabilityMonth;
+if($("availDate"))$("availDate").value=savedAvailabilityMonth+"-01";
 // Paint cached data immediately so the phone shows the planner while cloud requests run.
 load();
 initNewBranchChecks();
