@@ -19,12 +19,21 @@
 #adminTallyPanel .tally-actions{display:flex;gap:6px;margin-top:10px}
 #adminTallyPanel .tally-actions button{flex:1;padding:6px;font-size:12px}
 #availabilityMiniToggle{position:fixed;left:12px;top:42%;z-index:10001;border-radius:0 12px 12px 0;box-shadow:0 4px 18px #0002}
-#availabilityMiniPanel{position:fixed;z-index:10000;left:12px;top:50%;transform:translateY(-50%);width:340px;max-height:82vh;overflow:auto;background:#fff;border:1px solid #cbdcc9;border-radius:16px;box-shadow:0 10px 34px #0002;padding:12px;display:none}
+#availabilityMiniPanel{position:fixed;z-index:10000;left:12px;top:50%;transform:translateY(-50%);width:390px;max-height:86vh;overflow:auto;background:#fff;border:1px solid #cbdcc9;border-radius:16px;box-shadow:0 10px 34px #0002;padding:12px;display:none}
 #availabilityMiniPanel h3{margin:0;font-size:16px}
-#availabilityMiniPanel .calendar{gap:0}
-#availabilityMiniPanel .day{min-height:54px;padding:4px 2px}
-#availabilityMiniPanel .weekday{font-size:10px;padding:6px 1px}
-#availabilityMiniPanel .avail-status{font-size:8px}
+#availabilityMiniPanel .calendar{gap:0;border-radius:8px}
+#availabilityCalendar{display:flex;flex-direction:column;gap:10px}
+.mini-staff-block{border:1px solid var(--line);border-radius:10px;padding:7px;background:#fbfdf9}
+.mini-staff-name{font-size:12px;font-weight:800;margin:0 0 5px;overflow-wrap:anywhere}
+.mini-staff-block .calendar{grid-template-columns:repeat(7,minmax(0,1fr))}
+.mini-staff-block .day{min-height:24px;font-size:9px}
+.mini-staff-block .daynum{font-size:9px;justify-content:center;margin:0}
+.mini-staff-block .weekday{font-size:8px}
+.mini-staff-block .avail-status{font-size:8px;line-height:1}
+.mini-staff-block .day.outside{opacity:.35}
+#availabilityMiniPanel .day{min-height:27px;padding:2px 1px}
+#availabilityMiniPanel .weekday{font-size:9px;padding:4px 1px}
+#availabilityMiniPanel .avail-status{font-size:8px;margin-top:0}
 @media(max-width:800px){
  #adminTallyPanel{right:6px;top:auto;bottom:8px;transform:none;width:min(320px,90vw);max-height:65vh}
  #adminTallyToggle{top:auto;right:6px;bottom:8px}
@@ -41,17 +50,16 @@
 <button id="availabilityMiniToggle" type="button">▦ Staff availability</button>
 <aside id="availabilityMiniPanel" aria-label="Staff availability mini calendar">
   <div class="row between" style="margin-bottom:8px"><h3>Staff availability</h3><button type="button" class="small" id="closeAvailabilityMini">×</button></div>
-  <div class="smalltext" style="margin-bottom:9px">Choose a staff member, then tap a date to cycle its status.</div>
-  <div class="field" style="margin-bottom:8px"><label for="availStaff">Staff member</label><select id="availStaff"></select></div>
   <div class="field" style="margin-bottom:8px"><label for="availabilityMonth">Calendar month</label><input type="month" id="availabilityMonth" value="2026-11"></div>
   <input type="date" id="availDate" value="2026-11-01" class="hidden">
-  <div class="row" style="gap:8px;margin:0 0 8px;flex-wrap:wrap">
+  <select id="availStaff" class="hidden" aria-hidden="true"></select>
+  <div class="row" style="gap:8px;margin:0 0 9px;flex-wrap:wrap">
     <span class="smalltext"><span class="legend-dot" style="background:#e3f1e2;border:1px solid #9bc49b"></span>Available</span>
     <span class="smalltext"><span class="legend-dot" style="background:#fde8e6;border:1px solid #df7770"></span>Unavailable</span>
     <span class="smalltext"><span class="legend-dot" style="background:#fff2cc;border:1px solid #d8b64b"></span>Not sure</span>
   </div>
   <div id="availabilityCalendar"></div>
-  <div id="availabilityEditor" style="margin-top:10px"></div>
+  <div id="availabilityEditor" class="hidden"></div>
   <div id="availabilitySummary" class="hidden"></div>
 </aside>
 <aside id="adminTallyPanel" aria-label="Admin duty tally">
@@ -531,23 +539,24 @@ $("staffForm").addEventListener("submit",async e=>{e.preventDefault();if(!isAdmi
  const {data,error}=await supabaseClient.from('staff_profiles').insert({name,role:'staff',active:true,employment_type:$("newStaffType").value,target_per_week:Number($("newStaffTarget").value||4),branches}).select('id').single();if(error){setCloudStatus('Could not add staff: '+error.message,true);return}$("newStaffName").value='';initNewBranchChecks();await loadCloudData()});
 function renderAvailabilityCalendar(){
  const target=$("availabilityCalendar");if(!target)return;
- const staffId=$("availStaff").value;
- const month=($("availabilityMonth").value||$("availDate").value?.slice(0,7)||"2026-11");
- if(!staffId){target.innerHTML='<div class="empty">Choose a staff member to view availability.</div>';return}
+ const month=$("availabilityMonth").value||$("availDate").value?.slice(0,7)||"2026-11";
+ if(!state.staff.length){target.innerHTML='<div class="empty">No staff members added yet.</div>';return}
  const [y,m1]=month.split("-").map(Number),m=m1-1;
  const first=new Date(y,m,1),start=first.getDay(),days=new Date(y,m+1,0).getDate(),prevDays=new Date(y,m,0).getDate();
- let out='<div class="calendar">'+["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(x=>`<div class="weekday">${x}</div>`).join("");
- for(let i=0;i<42;i++){
-  let dayNum,yy=y,mm=m,outside=false;
-  if(i<start){dayNum=prevDays-start+i+1;mm=m-1;outside=true;if(mm<0){mm=11;yy--}}
-  else if(i>=start+days){dayNum=i-(start+days)+1;mm=m+1;outside=true;if(mm>11){mm=0;yy++}}
-  else dayNum=i-start+1;
-  const iso=dateISO(yy,mm,dayNum),key=iso+"|"+staffId,status=state.availability[key]||"Not sure";
-  const statusClass=status==="Available"?"status-available":status==="Unavailable"?"status-unavailable":"status-unsure";
-  const selected=iso===$("availDate").value;
-  out+=`<div class="day avail-cell ${outside?"outside":""} ${outside?"":" "+statusClass}" ${outside?"":`style="${selected?"outline:2px solid #4e8060;outline-offset:-2px" : ""}" onclick="selectAvailabilityDate('${iso}')"`}><div class="daynum"><span>${dayNum}</span></div>${outside?"":`<span class="avail-status">${status==="Available"?"✓":status==="Unavailable"?"✕":"?"}</span>`}</div>`;
- }
- target.innerHTML=out+"</div>";
+ const weekdays=["S","M","T","W","T","F","S"];
+ target.innerHTML=state.staff.filter(st=>st.active!==false).map(st=>{
+  let out='<div class="mini-staff-block"><div class="mini-staff-name">'+escapeHtml(st.name)+'</div><div class="calendar">'+weekdays.map(x=>`<div class="weekday">${x}</div>`).join("");
+  for(let i=0;i<42;i++){
+   let dayNum,yy=y,mm=m,outside=false;
+   if(i<start){dayNum=prevDays-start+i+1;mm=m-1;outside=true;if(mm<0){mm=11;yy--}}
+   else if(i>=start+days){dayNum=i-(start+days)+1;mm=m+1;outside=true;if(mm>11){mm=0;yy++}}
+   else dayNum=i-start+1;
+   const iso=dateISO(yy,mm,dayNum),status=state.availability[iso+"|"+st.id]||"Not sure";
+   const statusClass=status==="Available"?"status-available":status==="Unavailable"?"status-unavailable":"status-unsure";
+   out+=`<div class="day avail-cell ${outside?"outside":" "+statusClass}" ${outside?"":`title="${escapeHtml(st.name)} · ${iso} · ${status}" onclick="cycleAvailability('${iso}','${st.id}')"`}><div class="daynum">${dayNum}</div>${outside?"":`<span class="avail-status">${status==="Available"?"✓":status==="Unavailable"?"✕":"?"}</span>`}</div>`;
+  }
+  return out+'</div></div>';
+ }).join("");
 }
 function selectAvailabilityDate(date){
  $("availDate").value=date;
@@ -575,7 +584,7 @@ function renderAvailability(){
 }
 async function setAvailability(key,status){state.availability[key]=status;save();const [date,staffId]=key.split("|");await persistAvailability(date,staffId,status)}
 $("availDate").addEventListener("change",renderAvailability);$("availStaff").addEventListener("change",renderAvailability);
-$("availabilityMonth").addEventListener("change",()=>{const month=$("availabilityMonth").value;if(month){$("availDate").value=month+"-01";renderAvailability()}});
+$("availabilityMonth").addEventListener("change",()=>{const month=$("availabilityMonth").value;if(month){$("availDate").value=month+"-01";renderAvailabilityCalendar()}});
 $("staffCalendarPerson").addEventListener("change",renderStaffCalendar);$("staffCalendarMonth").addEventListener("change",renderStaffCalendar);
 function timeToMinutes(value){if(!value||!/^\d{2}:\d{2}$/.test(value))return null;const [h,m]=value.split(':').map(Number);return h*60+m}
 function attendanceStatus(timeIn,expected,grace){if(!timeIn)return 'absent';const actual=timeToMinutes(timeIn),target=timeToMinutes(expected);if(actual===null||target===null)return 'present';return actual>target+Number(grace||0)?'late':'present'}
