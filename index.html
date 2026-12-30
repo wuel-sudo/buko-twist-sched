@@ -18,7 +18,19 @@
 .tally-person button{padding:3px 0;border-radius:7px;font-size:15px}
 #adminTallyPanel .tally-actions{display:flex;gap:6px;margin-top:10px}
 #adminTallyPanel .tally-actions button{flex:1;padding:6px;font-size:12px}
-@media(max-width:800px){#adminTallyPanel{right:6px;top:auto;bottom:8px;transform:none;width:min(320px,90vw);max-height:65vh}#adminTallyToggle{top:auto;right:6px;bottom:8px}}
+#availabilityMiniToggle{position:fixed;left:12px;top:42%;z-index:10001;border-radius:0 12px 12px 0;box-shadow:0 4px 18px #0002}
+#availabilityMiniPanel{position:fixed;z-index:10000;left:12px;top:50%;transform:translateY(-50%);width:340px;max-height:82vh;overflow:auto;background:#fff;border:1px solid #cbdcc9;border-radius:16px;box-shadow:0 10px 34px #0002;padding:12px;display:none}
+#availabilityMiniPanel h3{margin:0;font-size:16px}
+#availabilityMiniPanel .calendar{gap:0}
+#availabilityMiniPanel .day{min-height:54px;padding:4px 2px}
+#availabilityMiniPanel .weekday{font-size:10px;padding:6px 1px}
+#availabilityMiniPanel .avail-status{font-size:8px}
+@media(max-width:800px){
+ #adminTallyPanel{right:6px;top:auto;bottom:8px;transform:none;width:min(320px,90vw);max-height:65vh}
+ #adminTallyToggle{top:auto;right:6px;bottom:8px}
+ #availabilityMiniPanel{left:6px;top:auto;bottom:8px;transform:none;width:min(340px,92vw);max-height:70vh}
+ #availabilityMiniToggle{top:auto;left:6px;bottom:8px}
+}
 
 @media(max-width:800px){.schedule-table{min-width:860px}.schedule-cell select{font-size:16px;font-weight:700;min-height:46px}.schedule-table th{font-size:15px;font-weight:850;padding:12px}.schedule-table .date-cell{font-size:15px;font-weight:900}.date-weekday{font-size:13px;font-weight:850}.app{padding:12px}.span8,.span7,.span6,.span5,.span4{grid-column:span 12}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.day{min-height:82px;padding:4px}.duty-pill{font-size:9px;padding:3px}.calendar{border-radius:10px}.weekday{font-size:10px;padding:7px 1px}.card{padding:13px}.staff-row{grid-template-columns:minmax(0,1fr) auto}.staff-row .role-wrap{grid-column:1/-1}.top-actions button{flex:1}.availability-grid{gap:3px}.avail-day{padding:5px 1px}.avail-day select{font-size:9px}}
 @media(max-width:420px){.app{padding:8px}.brand{gap:8px}.logo{width:43px;height:43px}.day{min-height:70px}.duty-pill{font-size:8px}.calendar-head h2{font-size:17px}.stat .num{font-size:22px}.card{border-radius:14px}}
@@ -26,6 +38,22 @@
 </head>
 <body>
 <button id="adminTallyToggle" type="button">☷ Duty tally</button>
+<button id="availabilityMiniToggle" type="button">▦ Staff availability</button>
+<aside id="availabilityMiniPanel" aria-label="Staff availability mini calendar">
+  <div class="row between" style="margin-bottom:8px"><h3>Staff availability</h3><button type="button" class="small" id="closeAvailabilityMini">×</button></div>
+  <div class="smalltext" style="margin-bottom:9px">Choose a staff member, then tap a date to cycle its status.</div>
+  <div class="field" style="margin-bottom:8px"><label for="availStaff">Staff member</label><select id="availStaff"></select></div>
+  <div class="field" style="margin-bottom:8px"><label for="availabilityMonth">Calendar month</label><input type="month" id="availabilityMonth" value="2026-11"></div>
+  <input type="date" id="availDate" value="2026-11-01" class="hidden">
+  <div class="row" style="gap:8px;margin:0 0 8px;flex-wrap:wrap">
+    <span class="smalltext"><span class="legend-dot" style="background:#e3f1e2;border:1px solid #9bc49b"></span>Available</span>
+    <span class="smalltext"><span class="legend-dot" style="background:#fde8e6;border:1px solid #df7770"></span>Unavailable</span>
+    <span class="smalltext"><span class="legend-dot" style="background:#fff2cc;border:1px solid #d8b64b"></span>Not sure</span>
+  </div>
+  <div id="availabilityCalendar"></div>
+  <div id="availabilityEditor" style="margin-top:10px"></div>
+  <div id="availabilitySummary" class="hidden"></div>
+</aside>
 <aside id="adminTallyPanel" aria-label="Admin duty tally">
   <div class="row between" style="margin-bottom:8px"><h3>Duty tally</h3><button type="button" class="small" id="closeAdminTally">×</button></div>
   <div class="smalltext" style="margin-bottom:8px">Automatically counted from assigned duties.</div>
@@ -66,7 +94,6 @@
     <button class="tab active" data-tab="dashboard">Overview</button>
     <button class="tab" data-tab="schedule">Duty calendar</button>
     <button class="tab" data-tab="staff">Staff</button>
-    <button class="tab" data-tab="availability">Staff availability</button>
     <button class="tab" data-tab="attendance">Attendance</button>
     <button class="tab" data-tab="staffDutyCalendar">Staff duty calendar</button>
     <button class="tab" data-tab="reliever">Reliever finder</button>
@@ -121,22 +148,6 @@
         <div class="row between"><h2>Staff list</h2><span class="tag" id="staffCountTag">0 staff</span></div>
         <div id="staffList" class="list"></div>
       </div>
-    </div>
-  </section>
-
-  <section id="availability" class="panel">
-    <div class="card">
-      <div class="calendar-head"><div><h2>Staff availability</h2><div class="smalltext">Record each staff member's status for a selected date.</div></div></div>
-      <div class="form-grid" style="max-width:600px;margin-bottom:14px">
-        <div class="field"><label>Date to check</label><input type="date" id="availDate" value="2026-11-01" ></div>
-        <div class="field"><label>Staff member</label><select id="availStaff"></select></div>
-      </div>
-      <div id="availabilityCalendar"></div>
-      <div id="availabilityEditor" style="margin-top:12px"></div>
-      <p class="hint" style="margin-top:12px">Choose a staff member, then select a status for each date on their calendar. Red means unavailable, yellow means not sure, and green means available. Statuses are saved automatically.</p>
-    </div>
-    <div class="card" style="margin-top:14px">
-      <h2>Availability summary</h2><div id="availabilitySummary"></div>
     </div>
   </section>
 
@@ -348,7 +359,7 @@ function updatePublicNavigation(){
  document.querySelectorAll('.tab[data-tab="staff"],.tab[data-tab="reliever"],.tab[data-tab="attendance"]').forEach(el=>el.classList.toggle('hidden',!isAdmin));
  document.querySelectorAll('.tab[data-tab="dashboard"]').forEach(el=>el.classList.toggle('hidden',!isAdmin));
 }
-function goTab(tab){if(!isAdmin&&["staff","reliever","dashboard"].includes(tab))tab="availability";document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));document.querySelectorAll(".panel").forEach(p=>p.classList.toggle("active",p.id===tab));if(tab==="schedule")renderCalendar($("fullCalendar"),viewYear,viewMonth,true);if(tab==="availability")renderAvailability();if(tab==="attendance")renderAttendance();if(tab==="staffDutyCalendar")renderStaffCalendar();if(tab==="reliever")findRelievers()}
+function goTab(tab){if(!isAdmin&&["staff","reliever","dashboard"].includes(tab))tab="schedule";document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));document.querySelectorAll(".panel").forEach(p=>p.classList.toggle("active",p.id===tab));if(tab==="schedule")renderCalendar($("fullCalendar"),viewYear,viewMonth,true);if(tab==="attendance")renderAttendance();if(tab==="staffDutyCalendar")renderStaffCalendar();if(tab==="reliever")findRelievers()}
 document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>goTab(b.dataset.tab)));
 function renderCalendar(target,y,m,full=false){
   if(!target)return;
@@ -521,11 +532,11 @@ $("staffForm").addEventListener("submit",async e=>{e.preventDefault();if(!isAdmi
 function renderAvailabilityCalendar(){
  const target=$("availabilityCalendar");if(!target)return;
  const staffId=$("availStaff").value;
- const month=($("availDate").value||"2026-11-01").slice(0,7);
- if(!staffId){target.innerHTML='<div class="empty">Choose a staff member to view and update their monthly availability calendar.</div>';return}
+ const month=($("availabilityMonth").value||$("availDate").value?.slice(0,7)||"2026-11");
+ if(!staffId){target.innerHTML='<div class="empty">Choose a staff member to view availability.</div>';return}
  const [y,m1]=month.split("-").map(Number),m=m1-1;
  const first=new Date(y,m,1),start=first.getDay(),days=new Date(y,m+1,0).getDate(),prevDays=new Date(y,m,0).getDate();
- let out='<div class="row" style="gap:12px;margin-bottom:10px;flex-wrap:wrap"><span class="smalltext"><span class="legend-dot" style="background:#e3f1e2;border:1px solid #9bc49b"></span>Available</span><span class="smalltext"><span class="legend-dot" style="background:#fde8e6;border:1px solid #df7770"></span>Unavailable</span><span class="smalltext"><span class="legend-dot" style="background:#fff2cc;border:1px solid #d8b64b"></span>Not sure</span></div><div class="calendar">'+["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(x=>`<div class="weekday">${x}</div>`).join("");
+ let out='<div class="calendar">'+["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(x=>`<div class="weekday">${x}</div>`).join("");
  for(let i=0;i<42;i++){
   let dayNum,yy=y,mm=m,outside=false;
   if(i<start){dayNum=prevDays-start+i+1;mm=m-1;outside=true;if(mm<0){mm=11;yy--}}
@@ -533,10 +544,14 @@ function renderAvailabilityCalendar(){
   else dayNum=i-start+1;
   const iso=dateISO(yy,mm,dayNum),key=iso+"|"+staffId,status=state.availability[key]||"Not sure";
   const statusClass=status==="Available"?"status-available":status==="Unavailable"?"status-unavailable":"status-unsure";
-  const label=status==="Available"?"Available":status==="Unavailable"?"Unavailable":"Not sure";
-  out+=`<div class="day avail-cell ${outside?"outside":""} ${outside?"":" "+statusClass}" ${outside?"":`onclick="cycleAvailability('${iso}','${staffId}')"`}><div class="daynum"><span>${dayNum}</span></div>${outside?"":`<span class="avail-status">${label}</span>`}</div>`;
+  const selected=iso===$("availDate").value;
+  out+=`<div class="day avail-cell ${outside?"outside":""} ${outside?"":" "+statusClass}" ${outside?"":`style="${selected?"outline:2px solid #4e8060;outline-offset:-2px" : ""}" onclick="selectAvailabilityDate('${iso}')"`}><div class="daynum"><span>${dayNum}</span></div>${outside?"":`<span class="avail-status">${status==="Available"?"✓":status==="Unavailable"?"✕":"?"}</span>`}</div>`;
  }
  target.innerHTML=out+"</div>";
+}
+function selectAvailabilityDate(date){
+ $("availDate").value=date;
+ renderAvailability();
 }
 async function cycleAvailability(date,staffId){
  const key=date+"|"+staffId;
@@ -544,24 +559,24 @@ async function cycleAvailability(date,staffId){
  const next=current==="Not sure"?"Available":current==="Available"?"Unavailable":"Not sure";
  state.availability[key]=next;
  $("availDate").value=date;
- save();
+ save({render:false});
  await persistAvailability(date,staffId,next);
  renderAvailability();
 }
 function renderAvailability(){
- const date=$("availDate").value||"2026-11-01",staffId=$("availStaff").value;
+ const date=$("availDate")?.value||"2026-11-01",staffId=$("availStaff")?.value;
+ if($("availabilityMonth") && $("availabilityMonth").value!==date.slice(0,7))$("availabilityMonth").value=date.slice(0,7);
  renderAvailabilityCalendar();
- if(!state.staff.length){$("availabilityEditor").innerHTML='<div class="empty">Add staff members first to record availability.</div>';$("availabilitySummary").innerHTML='<div class="empty">No staff added yet.</div>';return}
- if(!staffId){$("availabilityEditor").innerHTML='<div class="empty">Choose a staff member to update their status for this date.</div>'}
- else{
-   const key=date+"|"+staffId;const status=state.availability[key]||"Not sure";
-   $("availabilityEditor").innerHTML=`<div class="card" style="background:var(--mint);box-shadow:none"><h3>${escapeHtml(state.staff.find(s=>s.id===staffId)?.name||"Staff")} · ${niceDate(date,{weekday:"long",month:"long",day:"numeric",year:"numeric"})}</h3><div class="row"><button class="${status==="Available"?"primary":""}" onclick="setAvailability('${key}','Available')">✓ Available</button><button class="${status==="Unavailable"?"danger":""}" onclick="setAvailability('${key}','Unavailable')">✕ Unavailable</button><button class="${status==="Not sure"?"soft":""}" onclick="setAvailability('${key}','Not sure')">? Not sure</button></div><p class="smalltext">Current status: <strong>${status}</strong></p></div>`;
- }
- const rows=state.staff.map(s=>{const st=state.availability[date+"|"+s.id]||"Not sure";return `<tr><td>${escapeHtml(s.name)}</td><td><span class="tag ${st.toLowerCase().replace(" ","")}">${st}</span></td><td>${state.duties.some(d=>d.date===date&&d.staffId===s.id)?"Already assigned":"No duty assigned"}</td></tr>`}).join("");
- $("availabilitySummary").innerHTML=`<div class="table-wrap"><table><thead><tr><th>Staff</th><th>Status</th><th>Duty on this date</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+ if(!state.staff.length){$("availabilityEditor").innerHTML='<div class="empty">No staff members added yet.</div>';return}
+ if(!staffId){$("availabilityEditor").innerHTML='<div class="empty">Choose a staff member.</div>';return}
+ const key=date+"|"+staffId,status=state.availability[key]||"Not sure";
+ const staff=state.staff.find(s=>s.id===staffId);
+ $("availabilityEditor").innerHTML=`<div style="background:var(--mint);padding:9px;border-radius:10px"><strong style="font-size:13px">${escapeHtml(staff?.name||"Staff")}</strong><div class="smalltext">${niceDate(date,{weekday:"short",month:"short",day:"numeric"})} · Current: <b>${status}</b></div><div class="row" style="gap:5px;margin-top:7px"><button class="small ${status==="Available"?"primary":""}" onclick="setAvailability('${key}','Available')">✓ Available</button><button class="small ${status==="Unavailable"?"danger":""}" onclick="setAvailability('${key}','Unavailable')">✕ Unavailable</button><button class="small ${status==="Not sure"?"soft":""}" onclick="setAvailability('${key}','Not sure')">? Not sure</button></div></div>`;
 }
 async function setAvailability(key,status){state.availability[key]=status;save();const [date,staffId]=key.split("|");await persistAvailability(date,staffId,status)}
-$("availDate").addEventListener("change",renderAvailability);$("availStaff").addEventListener("change",renderAvailability);$("staffCalendarPerson").addEventListener("change",renderStaffCalendar);$("staffCalendarMonth").addEventListener("change",renderStaffCalendar);
+$("availDate").addEventListener("change",renderAvailability);$("availStaff").addEventListener("change",renderAvailability);
+$("availabilityMonth").addEventListener("change",()=>{const month=$("availabilityMonth").value;if(month){$("availDate").value=month+"-01";renderAvailability()}});
+$("staffCalendarPerson").addEventListener("change",renderStaffCalendar);$("staffCalendarMonth").addEventListener("change",renderStaffCalendar);
 function timeToMinutes(value){if(!value||!/^\d{2}:\d{2}$/.test(value))return null;const [h,m]=value.split(':').map(Number);return h*60+m}
 function attendanceStatus(timeIn,expected,grace){if(!timeIn)return 'absent';const actual=timeToMinutes(timeIn),target=timeToMinutes(expected);if(actual===null||target===null)return 'present';return actual>target+Number(grace||0)?'late':'present'}
 function attendanceBranchDuty(date,branch){return state.duties.find(d=>d.date===date&&d.branch===branch&&d.staffId)}
@@ -809,6 +824,8 @@ function renderAdminTally(){
  totalEl.parentElement.innerHTML=`<div><strong>Total duties</strong><div class="smalltext">Estimated total salary</div></div><div style="text-align:right"><strong id="adminTallyTotal">${monthDuties.length}</strong><div style="font-weight:800;color:#31583a">₱${totalPay.toLocaleString("en-PH",{maximumFractionDigits:2})}</div></div>`;
 }
 function updateAdminTallyVisibility(){
+ const availabilityToggle=$("availabilityMiniToggle"),availabilityPanel=$("availabilityMiniPanel");
+ if(availabilityToggle && availabilityPanel)availabilityToggle.style.display=availabilityPanel.style.display==="block"?"none":"block";
  const toggle=$("adminTallyToggle"),panel=$("adminTallyPanel");
  if(!toggle||!panel)return;
  toggle.style.display=(isAdmin && panel.style.display!=="block")?"block":"none";
@@ -817,6 +834,16 @@ function updateAdminTallyVisibility(){
  if(monthInput && $("tableMonth") && monthInput.value!==$("tableMonth").value)monthInput.value=$("tableMonth").value;
  renderAdminTally();
 }
+$("availabilityMiniToggle").addEventListener("click",()=>{
+ const panel=$("availabilityMiniPanel"),toggle=$("availabilityMiniToggle");
+ panel.style.display=panel.style.display==="block"?"none":"block";
+ toggle.style.display=panel.style.display==="block"?"none":"block";
+ renderAvailability();
+});
+$("closeAvailabilityMini").addEventListener("click",()=>{
+ $("availabilityMiniPanel").style.display="none";
+ $("availabilityMiniToggle").style.display="block";
+});
 $("adminTallyToggle").addEventListener("click",()=>{
  const panel=$("adminTallyPanel"),toggle=$("adminTallyToggle");
  panel.style.display=panel.style.display==="block"?"none":"block";
@@ -863,7 +890,7 @@ function findRelievers(showEmpty=true){
 }
 $("findRelievers").addEventListener("click",()=>findRelievers());$("relieverDate").addEventListener("change",()=>findRelievers(false));$("relieverBranch").addEventListener("change",()=>findRelievers(false));$("replacedStaff").addEventListener("change",()=>findRelievers(false));
 async function assignReliever(staffId,date,branch){if(!isAdmin){alert("Admin login required to assign duties.");return}const chosen=state.staff.find(s=>s.id===staffId);if(chosen&&!staffCanWorkAt(chosen,branch)){alert(`${chosen.name} is not marked as available for ${branch}.`);return}if(!confirm(`Assign ${chosen?.name} to ${branch} on ${niceDate(date)}?`))return;await persistDuty({id:uid(),date,branch,staffId,notes:"Reliever assignment"});findRelievers()}
-function confirmAvailability(staffId,date){$("availDate").value=date;$("availStaff").value=staffId;goTab("availability");renderAvailability()}
+function confirmAvailability(staffId,date){$("availDate").value=date;$("availStaff").value=staffId;goTab("schedule");renderAvailability()}
 $("exportBtn").addEventListener("click",()=>{const blob=new Blob([JSON.stringify(state,null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="buko-shake-duty-planner-backup.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)});
 $("importBtn").addEventListener("click",()=>$("importFile").click());
 $("importFile").addEventListener("change",async e=>{if(!isAdmin){alert("Admin login required to restore data.");e.target.value="";return}const f=e.target.files[0];if(!f)return;try{const parsed=JSON.parse(await f.text());if(!Array.isArray(parsed.staff)||!Array.isArray(parsed.duties))throw new Error("Invalid backup");if(!confirm("Restore this backup? It will replace the planner data currently saved in this browser."))return;state={staff:parsed.staff,duties:parsed.duties,availability:parsed.availability||{},attendance:parsed.attendance||{},branchTimeIns:parsed.branchTimeIns||{},scheduleChanges:parsed.scheduleChanges||[]};save();alert("Backup restored.")}catch(err){alert("Could not restore this file. Please select a valid planner backup.")}e.target.value=""});
@@ -879,7 +906,7 @@ try {
  console.error("Initial planner render failed:", renderError);
  setCloudStatus("Planner display error: " + (renderError?.message || String(renderError)), true);
 }
-goTab("availability");
+goTab("schedule");
 $("loginForm").addEventListener("submit",async e=>{
  e.preventDefault();
  if(!supabaseClient){setCloudStatus("Cannot log in: Supabase client did not load. Check the internet/CDN connection and refresh.",true);return}
