@@ -108,28 +108,25 @@
   </nav>
 
   <section id="dashboard" class="panel active">
-    <div class="stats">
-      <div class="stat"><div class="num" id="statStaff">0</div><div class="label">Staff members</div></div>
-      <div class="stat"><div class="num" id="statDuties">0</div><div class="label">Duties this month</div></div>
-      <div class="stat"><div class="num" id="statBranches">4</div><div class="label">Active branches</div></div>
-      <div class="stat"><div class="num" id="statOpen">0</div><div class="label">Unfilled duties</div></div>
-      <div class="stat"><div class="num" id="statPayroll">₱0</div><div class="label">Estimated payroll</div></div>
+    <div class="card" style="margin-bottom:14px">
+      <div class="calendar-head">
+        <div><h2 id="dashboardMonthTitle">November 2026</h2><div class="smalltext">Monthly staff duty tally and estimated earnings</div></div>
+        <div class="row"><label for="dashboardMonth" class="smalltext">Select month</label><input type="month" id="dashboardMonth" value="2026-11" style="max-width:165px"><button class="primary" onclick="goTab('schedule')">Manage duty schedule →</button></div>
+      </div>
     </div>
     <div class="grid">
-      <div class="card span8">
-        <div class="calendar-head"><div><h2 id="dashboardMonthTitle">November 2026</h2><div class="smalltext">Choose a month to plan and review its duties</div></div><div class="row"><input type="month" id="dashboardMonth" value="2026-11" style="max-width:165px"><button class="primary" onclick="goTab('schedule')">Manage duty schedule →</button></div></div>
-        <div id="miniCalendar"></div>
-      </div>
-      <div class="card span12"><h2>Upcoming duties</h2><div id="upcomingDuties"></div></div>
       <div class="card span6">
-        <div class="row between" style="margin-bottom:8px"><div><h2>Duty tally by staff</h2><div class="smalltext">Number of assigned duties for the selected month</div></div><button class="soft small" type="button" onclick="downloadDashboardChart('dutyChart','duty-tally')">⬇ Download PNG</button></div>
-        <div class="dashboard-chart-wrap"><canvas id="dutyChart" aria-label="Duty tally by staff chart"></canvas></div>
+        <div class="row between" style="margin-bottom:8px"><div><h2>Duty tally per staff</h2><div class="smalltext">Total assigned duties for the selected month</div></div><button class="soft small" type="button" onclick="downloadDashboardChart('dutyChart','duty-tally')">⬇ Download PNG</button></div>
+        <div class="dashboard-chart-wrap"><canvas id="dutyChart" aria-label="Duty tally per staff chart"></canvas></div>
       </div>
       <div class="card span6">
-        <div class="row between" style="margin-bottom:8px"><div><h2>Estimated earnings by staff</h2><div class="smalltext">Based on each assigned branch's daily rate</div></div><button class="soft small" type="button" onclick="downloadDashboardChart('earningsChart','staff-earnings')">⬇ Download PNG</button></div>
-        <div class="dashboard-chart-wrap"><canvas id="earningsChart" aria-label="Estimated earnings by staff chart"></canvas></div>
+        <div class="row between" style="margin-bottom:8px"><div><h2>Earnings per staff</h2><div class="smalltext">Calculated using each assigned branch's daily rate</div></div><button class="soft small" type="button" onclick="downloadDashboardChart('earningsChart','staff-earnings')">⬇ Download PNG</button></div>
+        <div class="dashboard-chart-wrap"><canvas id="earningsChart" aria-label="Earnings per staff chart"></canvas></div>
       </div>
-      <div class="card span12"><div class="row between"><div><h2>Dashboard graph export</h2><div class="smalltext">Save both charts together as one image for sharing or printing.</div></div><button class="primary" type="button" id="downloadDashboardGraphs">⬇ Download both graphs</button></div></div>
+      <div class="card span12">
+        <div class="row between" style="margin-bottom:8px"><div><h2>Staff summary</h2><div class="smalltext">Duty count and estimated earnings for the selected month</div></div></div>
+        <div id="dashboardStaffSummary"></div>
+      </div>
     </div>
   </section>
 
@@ -438,27 +435,23 @@ async function setCellDuty(date,branch,staffId){
 }
 function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function renderDashboard(){
-  $("statStaff").textContent=state.staff.length;
-  const dashboardMonth=$("dashboardMonth")?.value||"2026-11";
-  const monthPrefix=dashboardMonth;
+  const dashboardMonth=$("dashboardMonth")?.value||`${viewYear}-${String(viewMonth+1).padStart(2,"0")}`;
   $("dashboardMonthTitle").textContent=monthName(Number(dashboardMonth.slice(0,4)),Number(dashboardMonth.slice(5,7))-1);
-  $("statDuties").textContent=state.duties.filter(d=>d.date.startsWith(monthPrefix)).length;
-  $("statOpen").textContent=state.duties.filter(d=>d.date.startsWith(monthPrefix)&&!d.staffId).length;
-  const assignedMonthDuties=state.duties.filter(d=>d.date&&d.date.startsWith(monthPrefix)&&d.staffId);
-  const monthPayroll=assignedMonthDuties.reduce((sum,d)=>sum+Number((state.branchDailyRates||{})[d.branch]||0),0);
-  $("statPayroll").textContent="₱"+monthPayroll.toLocaleString("en-PH",{maximumFractionDigits:2});
-  $("miniCalendar").innerHTML="";renderCalendar($("miniCalendar"),Number(dashboardMonth.slice(0,4)),Number(dashboardMonth.slice(5,7))-1,false);
-  const upcoming=state.duties.filter(d=>d.date.startsWith(monthPrefix)).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,8);
-  $("upcomingDuties").innerHTML=upcoming.length?`<div class="table-wrap"><table><thead><tr><th>Date</th><th>Branch</th><th>Staff</th><th>Shift / notes</th></tr></thead><tbody>${upcoming.map(d=>`<tr><td>${niceDate(d.date)}</td><td><span class="tag">${escapeHtml(d.branch)}</span></td><td>${escapeHtml(state.staff.find(s=>s.id===d.staffId)?.name||"Unassigned")}</td><td>${escapeHtml(d.notes||"—")}</td></tr>`).join("")}</tbody></table></div>`:'<div class="empty">No duties added yet. Choose a staff member directly in the Duty Calendar table to assign a duty.</div>';
-  renderDashboardCharts(monthPrefix);
+  renderDashboardCharts(dashboardMonth);
+  renderDashboardStaffSummary(dashboardMonth);
 }
 function dashboardStaffSummary(month){
- const rows=state.staff.map(st=>({name:st.name,count:0,pay:0}));
- const byId=new Map(state.staff.map((st,i)=>[st.id,rows[i]]));
+ const rows=state.staff.map(st=>({id:st.id,name:st.name,count:0,pay:0}));
+ const byId=new Map(rows.map(row=>[row.id,row]));
  state.duties.filter(d=>d.date&&d.date.startsWith(month)&&d.staffId).forEach(d=>{
   const row=byId.get(d.staffId);if(row){row.count++;row.pay+=Number((state.branchDailyRates||{})[d.branch]||0)}
  });
  return rows;
+}
+function renderDashboardStaffSummary(month){
+ const target=$("dashboardStaffSummary");if(!target)return;
+ const rows=dashboardStaffSummary(month);
+ target.innerHTML=rows.length?`<div class="table-wrap"><table><thead><tr><th>Staff member</th><th style="text-align:center">Total duties</th><th style="text-align:right">Estimated earnings</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${escapeHtml(r.name)}</td><td style="text-align:center;font-weight:700">${r.count}</td><td style="text-align:right;font-weight:700">₱${r.pay.toLocaleString('en-PH',{maximumFractionDigits:2})}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">No staff members added yet.</div>';
 }
 function drawDashboardBarChart(canvasId,rows,valueKey,formatValue,title){
  const canvas=$(canvasId);if(!canvas)return;
@@ -858,7 +851,7 @@ $("thisMonth").addEventListener("click",()=>{const now=new Date();viewYear=now.g
 $("branchFilter").addEventListener("change",()=>renderCalendar($("fullCalendar"),viewYear,viewMonth,true));$("staffFilter").addEventListener("change",()=>renderCalendar($("fullCalendar"),viewYear,viewMonth,true));
 $("tableMonth").addEventListener("change",()=>setPlannerMonth($("tableMonth").value));
 $("dashboardMonth").addEventListener("change",()=>setPlannerMonth($("dashboardMonth").value));
-$("downloadDashboardGraphs").addEventListener("click",downloadBothDashboardCharts);
+
 
 $("attendanceDate").addEventListener("change",()=>{$("attendanceMonth").value=$("attendanceDate").value.slice(0,7);renderAttendance()});
 $("attendanceMonth").addEventListener("change",()=>{const month=$("attendanceMonth").value;if(month){$("attendanceDate").value=month+"-01";renderAttendance()}});
