@@ -517,15 +517,17 @@ function initNewBranchChecks(){
 function staffCanWorkAt(staff,branch){
  return !staff.branches||staff.branches.includes("ALL")||staff.branches.includes(branch);
 }
-function toggleStaffBranch(id,branch,checked){
+async function toggleStaffBranch(id,branch,checked){
  const s=state.staff.find(x=>x.id===id);if(!s)return;
  let list=(!s.branches||s.branches.includes("ALL"))?[...BRANCHES]:[...s.branches];
  list=checked?[...new Set([...list,branch])]:list.filter(b=>b!==branch);
- s.branches=list.length===BRANCHES.length?["ALL"]:list;save();
+ s.branches=list.length===BRANCHES.length?["ALL"]:list;
+ await updateStaffRecord(s);
 }
-function toggleAllStaffBranches(id,checked){
+async function toggleAllStaffBranches(id,checked){
  const s=state.staff.find(x=>x.id===id);if(!s)return;
- s.branches=checked?["ALL"]:[ ];save();
+ s.branches=checked?["ALL"]:[ ];
+ await updateStaffRecord(s);
 }
 function renderStaff(){
   $("staffCountTag").textContent=`${state.staff.length} staff`;
